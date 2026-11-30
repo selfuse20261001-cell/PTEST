@@ -1,0 +1,45 @@
+name: THSR seat monitor
+
+on:
+  schedule:
+  - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency: thsr-monitor
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      TDX_CLIENT_ID: ${{ secrets.TDX_CLIENT_ID }}
+      TDX_CLIENT_SECRET: ${{ secrets.TDX_CLIENT_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      STATE_FILE: ${{ github.workspace }}/thsr-state/state.json
+    steps:
+    - name: Skip until secrets are set
+      if: env.TDX_CLIENT_ID == '' || env.TELEGRAM_BOT_TOKEN == ''
+      run: echo "Set the TDX and Telegram secrets to start monitoring." && exit 0
+
+    - uses: actions/checkout@v7
+      if: env.TDX_CLIENT_ID != '' && env.TELEGRAM_BOT_TOKEN != ''
+
+    # The cache carries which trains were already reported, so each opening is sent once.
+    - name: Restore notification state
+      if: env.TDX_CLIENT_ID != '' && env.TELEGRAM_BOT_TOKEN != ''
+      uses: actions/cache/restore@v4
+      with:
+        path: thsr-state
+        key: thsr-state-${{ github.run_id }}
+        restore-keys: thsr-state-
+
+    - name: Check seats
+      if: env.TDX_CLIENT_ID != '' && env.TELEGRAM_BOT_TOKEN != ''
+      run: mkdir -p thsr-state && python3 thsr-monitor/monitor.py
+
+    - name: Save notification state
+      if: env.TDX_CLIENT_ID != '' && env.TELEGRAM_BOT_TOKEN != ''
+      uses: actions/cache/save@v4
+      with:
+        path: thsr-state
+        key: thsr-state-${{ github.run_id }}
